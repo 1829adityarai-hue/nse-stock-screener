@@ -14,7 +14,7 @@ def parse(raw, day):
     records = csv.DictReader(io.StringIO(raw.decode("utf-8-sig")))
     required = set("TradDt FinInstrmId TckrSymb ClsPric PrvsClsgPric TtlTradgVol TtlTrfVal".split())
     if not required.issubset(records.fieldnames or []):
-        raise ValueError("Unexpected BSE columns")
+        raise ValueError(f"Unexpected BSE columns: {str(records.fieldnames)[:400]}")
     rows = []
     for r in records:
         if date.fromisoformat(r["TradDt"][:10]) != day:
@@ -43,7 +43,11 @@ def latest(today):
         for attempt in range(2):
             try:
                 with urlopen(req, timeout=40) as response:
-                    rows = parse(response.read(), day)
+                    raw = response.read()
+                    if raw.lstrip().startswith(b"<"):
+                        print(f"BSE {day}: received a web page instead of a CSV. {raw[:120]!r}")
+                        break
+                    rows = parse(raw, day)
                 print(f"BSE {day}: {len(rows)} traded instruments")
                 return {"date":day.isoformat(), "source":url, "rows":rows}
             except HTTPError as err:
