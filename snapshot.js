@@ -1,0 +1,1 @@
+window.snapshot=null;
