@@ -1,6 +1,8 @@
 'use strict';
 const el = id => document.getElementById(id);
-let snapshot = window.snapshot;
+let exchange = 'NSE';
+let snapshot = window.reports.NSE;
+el('exchange').onchange = event => { exchange = event.target.value; snapshot = window.reports[exchange]; showSession(); };
 let matches = [];
 const fields = [['price',1], ['change',2], ['maxChange',2], ['vol',3], ['turn',4], ['del',5]];
 const format = new Intl.NumberFormat('en-IN', {maximumFractionDigits:2});
@@ -9,7 +11,7 @@ function render() {
   const active = fields.filter(([id]) => el(id).value !== '');
   const sort = Number(el('sort').value);
   const col = Math.abs(sort);
-  matches = (snapshot?.rows || []).filter(row => row[0].includes(search) && active.every(([id,index]) => {
+  matches = (snapshot?.rows || []).filter(row => row[0].toUpperCase().includes(search) && active.every(([id,index]) => {
     const bound = el(id).valueAsNumber;
     return row[index] !== null && (id === 'maxChange' ? row[index] <= bound : row[index] >= bound);
   })).sort((a,b) => {
@@ -32,7 +34,7 @@ function render() {
   el('save').disabled = !matches.length;
 }
 function showSession() {
-  el('status').textContent = snapshot ? 'Trading session · ' + snapshot.date + ' · ' + format.format(snapshot.rows.length) + ' EQ securities' : 'Waiting for the first market snapshot.';
+  el('status').textContent = snapshot ? 'Trading session · ' + snapshot.date + ' · ' + format.format(snapshot.rows.length) + ' ' + exchange + ' securities' : 'Waiting for the first market snapshot.';
   el('source').href = snapshot?.source || 'https://www.nseindia.com/all-reports';
   el('source').textContent = snapshot?.source ? 'Download source report ↗' : 'NSE reports ↗';
   render();
@@ -81,7 +83,10 @@ el('reset').onclick = () => { document.querySelectorAll('#filters input').forEac
 el('file').onchange = async event => {
   try {
     if (!event.target.files.length) return;
-    snapshot = importReport(await event.target.files[0].text());
+    const report = importReport(await event.target.files[0].text());
+    window.reports.NSE = report;
+    el('exchange').value = exchange = 'NSE';
+    snapshot = report;
     showSession();
   } catch (error) { showSession(); el('status').textContent += ' Import failed. ' + error.message; }
   finally { event.target.value = ''; }
@@ -94,7 +99,7 @@ el('save').onclick = () => {
   }
   const url = URL.createObjectURL(new Blob([lines.join('\r\n')],{type:'text/csv'}));
   const link = document.createElement('a');
-  link.href = url; link.download = 'nse-screen-' + snapshot.date + '.csv'; link.click();
+  link.href = url; link.download = exchange + '-screen-' + snapshot.date + '.csv'; link.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
 };
 showSession();

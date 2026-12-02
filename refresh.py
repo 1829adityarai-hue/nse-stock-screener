@@ -3,6 +3,8 @@ import csv
 import io
 import json
 import math
+import subprocess
+import bse
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError
@@ -63,10 +65,9 @@ def main():
                 continue
             raise
         snapshot = {"date": day.isoformat(), "source": url, "rows": rows}
-        target = ROOT / "site" / "snapshot.js"
-        temporary = target.with_suffix(".tmp")
-        temporary.write_text("window.snapshot=" + json.dumps(snapshot, allow_nan=False) + ";", encoding="utf-8")
-        temporary.replace(target)
+        reports = {"NSE": snapshot, "BSE": bse.latest(today)}
+        subprocess.run(["node", str(ROOT / "publish.mjs")], cwd=ROOT,
+                       input=json.dumps(reports, allow_nan=False), text=True, check=True)
         print(f"{day}: {len(rows)} EQ securities")
         return
     raise RuntimeError("No recent report available")

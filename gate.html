@@ -1,0 +1,29 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Closebook · Sign in</title>
+<style>*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#123c32;color:#192b23;font:16px Inter,Arial,sans-serif}form{width:min(90vw,410px);background:#f6f6f0;border-radius:10px;padding:38px}h1{font:44px Georgia;margin:0 0 6px}p{color:#53665b}label{display:grid;gap:8px;margin-top:30px}input,button{border-radius:5px;font:inherit;padding:12px}input{border:1px solid #9daa9f}button{margin-top:16px;width:100%;background:#123c32;color:white;border:0;cursor:pointer}#msg{min-height:20px;font-size:14px}</style>
+<form><h1>Closebook</h1><p>NSE and BSE stock screener</p><label>Password<input id="pass" type="password" autocomplete="current-password" required></label><button>Unlock screener</button><p role="status" id="msg"></p></form>
+<script>
+const bytes = s => Uint8Array.from(atob(s), c=>c.charCodeAt(0));
+const form = document.querySelector('form');
+let report;
+form.onsubmit = async event => {
+  event.preventDefault();
+  const button=form.querySelector('button'), field=document.querySelector('#pass'), msg=document.querySelector('#msg');
+  button.disabled=true; msg.textContent='Unlocking…';
+  try {
+    if (!report) {
+      const r=await fetch('report.json',{cache:'no-store'});
+      if (!r.ok) throw Error('load');
+      report=await r.json();
+    }
+    const s=crypto.subtle, lock=report.lock;
+    const material=await s.importKey('raw',new TextEncoder().encode(field.value),'PBKDF2',false,['deriveKey']);
+    const passwordKey=await s.deriveKey({name:'PBKDF2',hash:'SHA-256',iterations:600000,salt:bytes(lock.salt)},material,{name:'AES-GCM',length:256},false,['decrypt']);
+    const privateBytes=await s.decrypt({name:'AES-GCM',iv:bytes(lock.iv)},passwordKey,bytes(lock.data));
+    const rsa=await s.importKey('pkcs8',privateBytes,{name:'RSA-OAEP',hash:'SHA-256'},false,['decrypt']);
+    const raw=await s.decrypt({name:'RSA-OAEP'},rsa,bytes(report.key));
+    const key=await s.importKey('raw',raw,'AES-GCM',false,['decrypt']);
+    const page=await s.decrypt({name:'AES-GCM',iv:bytes(report.iv)},key,bytes(report.data));
+    field.value=''; document.open(); document.write(new TextDecoder().decode(page)); document.close();
+  } catch(e) {msg.textContent=report?'Could not unlock. Check the password and try again.':'Could not load the report. Please try again.';button.disabled=false;field.focus();}
+};
+</script></html>
